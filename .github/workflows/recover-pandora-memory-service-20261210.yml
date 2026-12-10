@@ -1,0 +1,66 @@
+name: Recover Pandora Memory source as an isolated exact-SHA mirror
+
+on:
+  push:
+    branches:
+      - recovery/pandora-memory-mirror-runner-20261210
+    paths:
+      - .github/workflows/recover-pandora-memory-service-20261210.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recover-pandora-memory-20261210
+  cancel-in-progress: false
+
+jobs:
+  preserve-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE_URL: https://github.com/pandora-rvw-314296438-20260820/pandoras-box-memory.git
+      SOURCE_REF: refs/heads/upgrade/chatgpt-memory-lifecycle-20261209
+      EXACT_SHA: 79ed78888fa9818dd1caa54a294d8f5d6998c0e1
+      EXACT_TREE: 424c2f366aa5f10eb99ae7ce6ace5de12d39a4f4
+      DEST_REF: refs/heads/recovery/pandora-memory-service-source-20261210
+    steps:
+      - name: Check out destination without changing its main branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+
+      - name: Import the exact public Memory history to a new isolated branch
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --heads origin "$DEST_REF" | grep -q .; then
+            echo "::error::Destination mirror branch already exists; refusing to overwrite."
+            exit 1
+          fi
+
+          git remote add legacy-memory "$SOURCE_URL"
+          git -c http.https://github.com/.extraheader= fetch --no-tags legacy-memory "$SOURCE_REF"
+
+          observed_sha="$(git rev-parse FETCH_HEAD)"
+          if [[ "$observed_sha" != "$EXACT_SHA" ]]; then
+            echo "::error::Source branch changed; exact reviewed SHA no longer matches."
+            exit 1
+          fi
+
+          observed_tree="$(git rev-parse "$EXACT_SHA^{tree}")"
+          if [[ "$observed_tree" != "$EXACT_TREE" ]]; then
+            echo "::error::Fetched source tree differs from the reviewed production tree."
+            exit 1
+          fi
+
+          git push --porcelain origin "$EXACT_SHA:$DEST_REF"
+
+          published="$(git ls-remote --heads origin "$DEST_REF" | cut -f1)"
+          if [[ "$published" != "$EXACT_SHA" ]]; then
+            echo "::error::Destination branch readback did not match the exact source SHA."
+            exit 1
+          fi
+          echo "Pandora Memory source mirror verified: $EXACT_SHA / $EXACT_TREE"
