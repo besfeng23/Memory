@@ -1,4 +1,4 @@
-name: Recover Pandora Memory source as an isolated exact-SHA mirror
+name: Recover exact Pandora Memory source with a reversible history bundle
 
 on:
   push:
@@ -20,47 +20,77 @@ jobs:
     timeout-minutes: 20
     env:
       SOURCE_URL: https://github.com/pandora-rvw-314296438-20260820/pandoras-box-memory.git
-      SOURCE_REF: refs/heads/upgrade/chatgpt-memory-lifecycle-20261209
+      SOURCE_BRANCH: upgrade/chatgpt-memory-lifecycle-20261209
       EXACT_SHA: 79ed78888fa9818dd1caa54a294d8f5d6998c0e1
       EXACT_TREE: 424c2f366aa5f10eb99ae7ce6ace5de12d39a4f4
       DEST_REF: refs/heads/recovery/pandora-memory-service-source-20261210
+      RELEASE_TAG: pandora-memory-source-recovery-20261210
+      GH_REPO: besfeng23/Memory
     steps:
-      - name: Check out destination without changing its main branch
+      - name: Check out destination; leave main untouched
         uses: actions/checkout@v4
         with:
           persist-credentials: true
           fetch-depth: 1
 
-      - name: Import the exact public Memory history to a new isolated branch
+      - name: Archive exact source history and publish an isolated source branch
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
           if git ls-remote --heads origin "$DEST_REF" | grep -q .; then
-            echo "::error::Destination mirror branch already exists; refusing to overwrite."
+            echo '::error::Destination mirror already exists; refusing overwrite.'
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo '::error::Recovery release already exists; refusing overwrite.'
             exit 1
           fi
 
-          git remote add legacy-memory "$SOURCE_URL"
-          git -c http.https://github.com/.extraheader= fetch --no-tags legacy-memory "$SOURCE_REF"
-
-          observed_sha="$(git rev-parse FETCH_HEAD)"
-          if [[ "$observed_sha" != "$EXACT_SHA" ]]; then
-            echo "::error::Source branch changed; exact reviewed SHA no longer matches."
+          source_dir="$RUNNER_TEMP/pandora-memory-public-source"
+          git clone --no-local --branch "$SOURCE_BRANCH" --single-branch "$SOURCE_URL" "$source_dir"
+          observed_sha="$(git -C "$source_dir" rev-parse HEAD)"
+          observed_tree="$(git -C "$source_dir" rev-parse HEAD^{tree})"
+          if [[ "$observed_sha" != "$EXACT_SHA" || "$observed_tree" != "$EXACT_TREE" ]]; then
+            echo '::error::Public source has drifted from the reviewed production commit/tree.'
             exit 1
           fi
 
-          observed_tree="$(git rev-parse "$EXACT_SHA^{tree}")"
-          if [[ "$observed_tree" != "$EXACT_TREE" ]]; then
-            echo "::error::Fetched source tree differs from the reviewed production tree."
-            exit 1
+          bundle="$RUNNER_TEMP/pandora-memory-79ed78888fa9818dd1caa54a294d8f5d6998c0e1.bundle"
+          git -C "$source_dir" bundle create "$bundle" "$SOURCE_BRANCH"
+          git -C "$source_dir" bundle verify "$bundle"
+          bundle_digest="$(sha256sum "$bundle" | cut -d ' ' -f1)"
+          bundle_bytes="$(stat -c '%s' "$bundle")"
+          if [[ "$bundle_bytes" -le 0 ]]; then
+            echo '::error::Empty history bundle.'; exit 1
           fi
 
-          git push --porcelain origin "$EXACT_SHA:$DEST_REF"
+          # GitHub Actions' repository token may not create workflow files.
+          # Preserve the exact full history in the bundle above, and mirror all
+          # non-workflow code as an orphan commit, only on a new recovery branch.
+          git -C "$source_dir" rm -r --cached -- .github/workflows
+          mkdir -p "$source_dir/.recovery"
+          printf 'Original repository: pandora-rvw-314296438-20260820/pandoras-box-memory\nOriginal commit: %s\nOriginal tree: %s\nFull git history and workflow files: release asset %s\nSnapshot omits only .github/workflows/ for GitHub App token restrictions.\n' "$EXACT_SHA" "$EXACT_TREE" "$(basename "$bundle")" > "$source_dir/.recovery/SOURCE_PROVENANCE.txt"
+          git -C "$source_dir" add -- .recovery/SOURCE_PROVENANCE.txt
+          snapshot_tree="$(git -C "$source_dir" write-tree)"
+          snapshot_commit="$(printf 'Archive exact Pandora Memory source without workflow files; full history in release asset\n' | git -C "$source_dir" -c user.name='Pandora Recovery' -c user.email='136943241+besfeng23@users.noreply.github.com' commit-tree "$snapshot_tree")"
 
-          published="$(git ls-remote --heads origin "$DEST_REF" | cut -f1)"
-          if [[ "$published" != "$EXACT_SHA" ]]; then
-            echo "::error::Destination branch readback did not match the exact source SHA."
-            exit 1
+          # Import only the new orphan snapshot commit into this destination.
+          git fetch "$source_dir" "$snapshot_commit"
+          git push --porcelain origin "$snapshot_commit:$DEST_REF"
+          pushed_sha="$(git ls-remote --heads origin "$DEST_REF" | cut -f1)"
+          if [[ "$pushed_sha" != "$snapshot_commit" ]]; then
+            echo '::error::Source snapshot branch failed readback.'; exit 1
           fi
-          echo "Pandora Memory source mirror verified: $EXACT_SHA / $EXACT_TREE"
+
+          notes="Exact original production source SHA: $EXACT_SHA
+          Original full tree: $EXACT_TREE
+          Source snapshot recovery branch: $DEST_REF
+          Snapshot commit: $snapshot_commit
+          Snapshot omits .github/workflows; this git bundle contains full original history including those workflows.
+          Bundle SHA256: $bundle_digest
+          Full source repository and production have not been mutated."
+          gh release create "$RELEASE_TAG" "$bundle" --title 'Pandora Memory exact-source recovery 2026-12-10' --notes "$notes" --target "$GITHUB_SHA" --latest=false
+          gh release view "$RELEASE_TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | {name, size}]}'
+          echo "SOURCE_RECOVERY_SUCCESS snapshot=$snapshot_commit source=$EXACT_SHA tree=$EXACT_TREE bundle_sha256=$bundle_digest bundle_bytes=$bundle_bytes"
