@@ -153,9 +153,9 @@ DECLARE
   v_id uuid := gen_random_uuid();
 BEGIN
   INSERT INTO pandora_memory_native.always_on_governance_decisions (
-    run_id, rule_version, review_item_id, namespace, decision, reason, idempotency_key
+    id, run_id, rule_version, review_item_id, namespace, decision, reason, idempotency_key
   ) VALUES (
-    gen_random_uuid(), 'test:append-only', gen_random_uuid(), 'real_life',
+    v_id, gen_random_uuid(), 'test:append-only', gen_random_uuid(), 'real_life',
     'held_for_owner', 'test_fixture', 'test:append-only:' || v_id::text
   );
 
