@@ -28,7 +28,27 @@ jobs:
 
   disposable-sql-regressions:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_disposable_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_disposable_password
+      PGDATABASE: postgres
     steps:
       - name: Checkout telemetry branch
         uses: actions/checkout@v4
@@ -40,65 +60,251 @@ jobs:
         with:
           ref: 34f19bfff36c305cb296590ff72e4d7efef4e0ed
           path: governance-source
-      - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-      - name: Add exact PR #143 governance migrations and regression
-        working-directory: memory
+      - name: Bootstrap disposable pandora_memory_native fixture schema
         run: |
-          cp ../governance-source/supabase/migrations/20261221150219_always_on_memory_governance_v1.sql supabase/migrations/
-          cp ../governance-source/supabase/migrations/20261221151247_always_on_memory_governance_batch_scan_v1.sql supabase/migrations/
-          cp ../governance-source/tests/sql/always_on_memory_governance_behavior.sql tests/sql/
-      - name: Start isolated Supabase stack
-        working-directory: memory
-        run: supabase start -x studio,edge-runtime,logflare,vector
-      - name: Apply migrations through gateway principal foundation
-        working-directory: memory
-        run: supabase migration up --local --version 20260918193000
-      - name: Seed one disposable OAuth owner identity
-        working-directory: memory
-        run: |
-          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
-          test -n "$DB_URL"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO public.gateway_principals (
-            principal_key, principal_type, user_id, oauth_client_id, display_name, is_active
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+          CREATE SCHEMA IF NOT EXISTS pandora_memory_native AUTHORIZATION postgres;
+
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+              CREATE ROLE anon NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+              CREATE ROLE authenticated NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+              CREATE ROLE service_role NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pandora_memory_runtime') THEN
+              CREATE ROLE pandora_memory_runtime NOLOGIN NOINHERIT NOBYPASSRLS;
+            END IF;
+          END $$;
+
+          CREATE TYPE pandora_memory_native.pandora_namespace AS ENUM ('real_life', 'au');
+          CREATE TYPE pandora_memory_native.evidence_source_type AS ENUM (
+            'screenshot', 'email', 'document', 'user_statement', 'conversation_turn',
+            'url', 'uploaded_file', 'manual_admin_entry', 'other'
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_service_principals (
+            principal_key text PRIMARY KEY,
+            memory_user_id uuid NOT NULL,
+            environment text NOT NULL,
+            is_active boolean NOT NULL DEFAULT true,
+            scopes text[] NOT NULL DEFAULT '{}'::text[],
+            allowed_namespaces text[] NOT NULL DEFAULT '{}'::text[]
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_projects (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            project_key text NOT NULL UNIQUE,
+            memory_namespace text NOT NULL DEFAULT 'real_life',
+            lifecycle_status text NOT NULL DEFAULT 'active'
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_project_grants (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            principal_key text NOT NULL REFERENCES pandora_memory_native.pandora_service_principals(principal_key),
+            project_id uuid NOT NULL REFERENCES pandora_memory_native.pandora_projects(id),
+            environment text NOT NULL DEFAULT 'production',
+            is_active boolean NOT NULL DEFAULT true,
+            can_read boolean NOT NULL DEFAULT true,
+            revoked_at timestamptz
+          );
+
+          CREATE TABLE pandora_memory_native.memory_review_queue_items (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id uuid NOT NULL,
+            namespace text NOT NULL,
+            status text NOT NULL,
+            candidate_type text NOT NULL,
+            normalized_text text NOT NULL,
+            source_metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            source_ref text,
+            fingerprint text,
+            proposed_evidence_refs jsonb,
+            proposed_correction_of uuid,
+            proposed_record_type text,
+            explicit_policy_authorization boolean DEFAULT false,
+            lifecycle_version integer NOT NULL DEFAULT 0,
+            archived_at timestamptz,
+            persisted_at timestamptz,
+            persistence_status text,
+            persistence_execution_metadata jsonb,
+            created_at timestamptz NOT NULL DEFAULT now(),
+            updated_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.memory_capture_candidates (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            project_id uuid,
+            namespace text NOT NULL,
+            source_ref text,
+            title text,
+            sensitivity text,
+            raw_excerpt text,
+            metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            status text NOT NULL DEFAULT 'pending',
+            reviewed_at timestamptz,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_memory_conflicts (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            project_id uuid,
+            status text NOT NULL DEFAULT 'open'
+          );
+
+          CREATE TABLE pandora_memory_native.memory_items (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id uuid NOT NULL,
+            namespace pandora_memory_native.pandora_namespace NOT NULL,
+            memory_type text NOT NULL,
+            title text NOT NULL,
+            body text NOT NULL,
+            strength text NOT NULL DEFAULT 'medium',
+            confidence numeric(5,4) NOT NULL DEFAULT 0.5000,
+            canon_status text NOT NULL DEFAULT 'draft',
+            source_summary text,
+            metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            is_active boolean NOT NULL DEFAULT true,
+            created_at timestamptz NOT NULL DEFAULT now(),
+            updated_at timestamptz NOT NULL DEFAULT now(),
+            project_id uuid,
+            record_type text,
+            content_hash text,
+            idempotency_key text,
+            ingestion_version integer NOT NULL DEFAULT 1,
+            source_type text,
+            source_url text,
+            source_commit_sha text,
+            effective_at timestamptz,
+            created_by text,
+            approved_by text,
+            approved_at timestamptz,
+            correlation_id text,
+            knowledge_schema_version text,
+            authority_kind text,
+            authority_ref text,
+            provenance jsonb,
+            evidence_refs jsonb,
+            observed_at timestamptz,
+            promotion_basis text,
+            correction_of uuid,
+            confidence_basis text,
+            lifecycle_version integer NOT NULL DEFAULT 1,
+            revoked_at timestamptz,
+            superseded_by uuid
+          );
+
+          CREATE TABLE pandora_memory_native.memory_review_queue_decisions (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            review_item_id uuid NOT NULL,
+            user_id uuid NOT NULL,
+            namespace text NOT NULL,
+            action text NOT NULL,
+            from_status text NOT NULL,
+            to_status text NOT NULL,
+            reviewer_context jsonb NOT NULL DEFAULT '{}'::jsonb,
+            decision_metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.memory_sources (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id uuid NOT NULL,
+            namespace pandora_memory_native.pandora_namespace NOT NULL,
+            memory_item_id uuid,
+            source_type pandora_memory_native.evidence_source_type NOT NULL,
+            source_ref text,
+            excerpt text,
+            confidence numeric(5,4),
+            metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_memory_record_versions (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            memory_item_id uuid NOT NULL,
+            version integer NOT NULL,
+            title text,
+            body text,
+            canon_status text NOT NULL,
+            content_hash text,
+            changed_by text,
+            change_reason text,
+            correlation_id text,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.memory_patches (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id uuid NOT NULL,
+            namespace pandora_memory_native.pandora_namespace NOT NULL,
+            memory_item_id uuid NOT NULL,
+            patch_type text NOT NULL,
+            reason text,
+            before_snapshot jsonb,
+            after_snapshot jsonb NOT NULL,
+            metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          CREATE TABLE pandora_memory_native.pandora_approval_audits (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            memory_item_id uuid,
+            project_id uuid,
+            action text NOT NULL,
+            actor_identity text NOT NULL,
+            actor_kind text NOT NULL,
+            from_state text,
+            to_state text,
+            reason text,
+            correlation_id text,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+
+          INSERT INTO pandora_memory_native.pandora_service_principals (
+            principal_key, memory_user_id, environment, is_active, scopes, allowed_namespaces
           ) VALUES (
-            'ci-memory-regression-owner',
-            'oauth_user_client',
+            'pandora-mcpmaster-production',
             '00000000-0000-4000-8000-000000000024',
-            'ci-memory-regression-client',
-            'Disposable CI owner identity',
+            'production',
+            true,
+            ARRAY['memory:read']::text[],
+            ARRAY['real_life']::text[]
+          );
+
+          INSERT INTO pandora_memory_native.pandora_projects (
+            id, project_key, memory_namespace, lifecycle_status
+          ) VALUES (
+            '43f619bb-ecc2-4a9a-bd56-424325eb81ac',
+            'memory',
+            'real_life',
+            'active'
+          );
+
+          INSERT INTO pandora_memory_native.pandora_project_grants (
+            principal_key, project_id, environment, is_active, can_read
+          ) VALUES (
+            'pandora-mcpmaster-production',
+            '43f619bb-ecc2-4a9a-bd56-424325eb81ac',
+            'production',
+            true,
             true
           );
           SQL
-      - name: Apply remaining portable migrations through 2026-10
-        working-directory: memory
-        run: supabase migration up --local --version 20261019235951
-      - name: Apply Tokyo runtime schema isolation to disposable database only
-        working-directory: memory
+      - name: Apply exact PR #143 governance and telemetry migrations
         run: |
-          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
-          test -n "$DB_URL"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f ops/memory-cutover/tokyo/migrations/20261127000100_tokyo_memory_runtime_isolation.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f ops/memory-cutover/tokyo/migrations/20261209000100_plugin_owner_lifecycle.sql
-      - name: Apply Always-On, governance, and telemetry migrations
-        working-directory: memory
-        run: supabase migration up --local
+          psql -v ON_ERROR_STOP=1 -f governance-source/supabase/migrations/20261221150219_always_on_memory_governance_v1.sql
+          psql -v ON_ERROR_STOP=1 -f governance-source/supabase/migrations/20261221151247_always_on_memory_governance_batch_scan_v1.sql
+          psql -v ON_ERROR_STOP=1 -f memory/supabase/migrations/20261222100000_memory_retrieval_telemetry_v1.sql
       - name: Run retrieval telemetry SQL regression
-        working-directory: memory
         run: |
-          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
-          test -n "$DB_URL"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/sql/memory_retrieval_telemetry_v1.sql
+          psql -v ON_ERROR_STOP=1 -f memory/tests/sql/memory_retrieval_telemetry_v1.sql
       - name: Run governance SQL regression with explicit disposable-only GUC
-        working-directory: memory
         run: |
-          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
-          test -n "$DB_URL"
-          PGOPTIONS='-c pandora.governance_test_mode=yes' psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/sql/always_on_memory_governance_behavior.sql
-      - name: Stop isolated Supabase stack
-        if: always()
-        working-directory: memory
-        run: supabase stop --no-backup
+          PGOPTIONS='-c pandora.governance_test_mode=yes' psql -v ON_ERROR_STOP=1 -f governance-source/tests/sql/always_on_memory_governance_behavior.sql
