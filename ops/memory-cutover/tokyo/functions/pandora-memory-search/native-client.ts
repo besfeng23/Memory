@@ -46,7 +46,34 @@ function rpc(name:string,a:any){return run(async(tx:any)=>{
  if(name==="memory_semantic_search_v1"){return await tx`select * from pandora_memory_native.memory_semantic_search_v1(${a.p_user_id}::uuid,${a.p_namespace},${a.p_project_id}::uuid,${a.p_principal_key},${a.p_environment},${a.p_query_embedding}::extensions.vector(384),${tx.array(a.p_canon_statuses)}::text[],${a.p_match_threshold}::double precision,${a.p_limit}::int)`;}
  throw new Error("MEMORY_RPC_DENIED");
  });}
-const readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
+
+export type RetrievalTelemetryAppendInput = {
+  userId: string;
+  namespace: "real_life" | "au";
+  projectId: string;
+  queryHash: string;
+  memoryItemIds: string[];
+  metadata: Record<string, unknown>;
+};
+async function appendRetrievalLog(input: RetrievalTelemetryAppendInput) {
+  return run(async (tx: any) => {
+    const rows = await tx`select pandora_memory_native.memory_retrieval_telemetry_append_v1(
+      ${input.userId}::uuid,
+      ${input.namespace},
+      ${input.projectId}::uuid,
+      'pandora-mcpmaster-production',
+      'production',
+      ${input.queryHash},
+      ${tx.array(input.memoryItemIds)}::uuid[],
+      ${tx.json(input.metadata)}::jsonb
+    ) as id`;
+    if (!rows[0] || typeof rows[0].id !== "string") {
+      throw new Error("OPS_MEMORY_RETRIEVAL_TELEMETRY_EMPTY_RESULT");
+    }
+    return rows[0].id as string;
+  });
+}
+\nconst readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
 const readCandidateReceipt=(input:CandidateReceiptInput)=>run((tx:any)=>readCandidateReceiptWith(tx,input));
 const readRecord=(input:RecordReadInput)=>run((tx:any)=>readRecordWith(tx,input));
-export const client={supabaseUrl:target,from,rpc,readProposedCandidates,readCandidateReceipt,readRecord};
+export const client={supabaseUrl:target,from,rpc,appendRetrievalLog,readProposedCandidates,readCandidateReceipt,readRecord};
