@@ -73,7 +73,8 @@ async function appendRetrievalLog(input: RetrievalTelemetryAppendInput) {
     return rows[0].id as string;
   });
 }
-\nconst readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
+
+const readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
 const readCandidateReceipt=(input:CandidateReceiptInput)=>run((tx:any)=>readCandidateReceiptWith(tx,input));
 const readRecord=(input:RecordReadInput)=>run((tx:any)=>readRecordWith(tx,input));
 export const client={supabaseUrl:target,from,rpc,appendRetrievalLog,readProposedCandidates,readCandidateReceipt,readRecord};
