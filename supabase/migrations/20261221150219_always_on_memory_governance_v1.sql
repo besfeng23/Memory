@@ -276,7 +276,7 @@ BEGIN
     ELSIF v_required_refs IS NULL THEN
       v_decision := 'held_for_owner';
       v_reason := 'ineligible_or_missing_evidence_kind:' || coalesce(v_rec.evidence_kind, 'null');
-    ELSIF v_rec.proof_stage NOT IN ('tested', 'deployed', 'production_verified')
+    ELSIF COALESCE(v_rec.proof_stage, '') NOT IN ('tested', 'deployed', 'production_verified')
        OR (v_rec.evidence_kind = 'verified_preview' AND v_rec.proof_stage = 'tested')
        OR (v_rec.evidence_kind = 'verified_publish' AND v_rec.proof_stage <> 'production_verified') THEN
       v_decision := 'held_for_owner';

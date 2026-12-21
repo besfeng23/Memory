@@ -1,7 +1,7 @@
--- Activate Always-On Memory Governance Engine v1
--- Updates batch loop bound (scan up to 500 pending rows, stop after v_limit promotions/dedups),
--- enables server-side live_promotion_enabled switch, and schedules 2-minute pg_cron worker.
--- Applied on Tokyo Supabase xyefkykwuppbweabvvmk via plan 5fe60765-65cb-46e0-a55a-b5eaf41f3653 (2026-12-21T15:12:47Z).
+-- Always-On Memory Governance batch-scan refinement v1
+-- Portable function update: scan pending rows in bounded batches and stop after v_limit promotions/deduplications.
+-- This source representation is replay-safe. Tokyo's historical activation is preserved separately under ops/activation/.
+-- Migration version 20261221151247 was previously applied on Tokyo; do not reapply it there.
 
 CREATE OR REPLACE FUNCTION pandora_memory_native.always_on_governance_pass_v1(
   p_dry_run boolean DEFAULT true,
@@ -200,7 +200,7 @@ BEGIN
     ELSIF v_required_refs IS NULL THEN
       v_decision := 'held_for_owner';
       v_reason := 'ineligible_or_missing_evidence_kind:' || coalesce(v_rec.evidence_kind, 'null');
-    ELSIF v_rec.proof_stage NOT IN ('tested', 'deployed', 'production_verified')
+    ELSIF COALESCE(v_rec.proof_stage, '') NOT IN ('tested', 'deployed', 'production_verified')
        OR (v_rec.evidence_kind = 'verified_preview' AND v_rec.proof_stage = 'tested')
        OR (v_rec.evidence_kind = 'verified_publish' AND v_rec.proof_stage <> 'production_verified') THEN
       v_decision := 'held_for_owner';
@@ -475,25 +475,8 @@ BEGIN
 END;
 $$;
 
-UPDATE pandora_memory_native.always_on_governance_config
-SET live_promotion_enabled = true,
-    updated_at = now(),
-    updated_by = 'owner:authorized_20261221'
-WHERE id = 1;
 
-DO $$
-DECLARE
-  v_jobid bigint;
-BEGIN
-  FOR v_jobid IN
-    SELECT jobid FROM cron.job WHERE jobname = 'pandora-memory-always-on-governance'
-  LOOP
-    PERFORM cron.unschedule(v_jobid);
-  END LOOP;
-
-  PERFORM cron.schedule(
-    'pandora-memory-always-on-governance',
-    '*/2 * * * *',
-    'SELECT pandora_memory_native.always_on_governance_pass_v1(false, 15);'
-  );
-END $$;
+-- This migration updates the portable governance function only.
+-- Live promotion and pg_cron scheduling are deliberately NOT activated by migration replay.
+-- For an explicitly approved environment activation, use:
+-- ops/activation/activate-always-on-memory-governance-v1.sql
