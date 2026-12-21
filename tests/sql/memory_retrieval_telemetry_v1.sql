@@ -194,10 +194,26 @@ BEGIN
   IF has_table_privilege('pandora_memory_runtime', v_table_oid, 'INSERT')
      OR has_table_privilege('pandora_memory_runtime', v_table_oid, 'UPDATE')
      OR has_table_privilege('pandora_memory_runtime', v_table_oid, 'DELETE')
+     OR has_table_privilege('pandora_memory_runtime', v_table_oid, 'TRUNCATE')
      OR has_table_privilege('anon', v_table_oid, 'SELECT')
      OR has_table_privilege('authenticated', v_table_oid, 'SELECT')
      OR has_table_privilege('service_role', v_table_oid, 'SELECT') THEN
     RAISE EXCEPTION 'Unexpected direct table privilege';
+  END IF;
+
+  IF (
+    SELECT pg_get_userbyid(c.relowner) <> 'postgres'
+    FROM pg_class c WHERE c.oid = v_table_oid
+  ) THEN
+    RAISE EXCEPTION 'Telemetry table owner must be postgres';
+  END IF;
+
+  IF (
+    SELECT pg_get_userbyid(p.proowner) <> 'postgres' OR NOT p.prosecdef
+       OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, pandora_memory_native']::text[])
+    FROM pg_proc p WHERE p.oid = v_function_oid
+  ) THEN
+    RAISE EXCEPTION 'Append RPC owner, SECURITY DEFINER, or search_path is unsafe';
   END IF;
 
   IF NOT (
