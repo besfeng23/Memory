@@ -120,7 +120,7 @@ BEGIN
       MESSAGE = 'OPS_MEMORY_RETRIEVAL_TELEMETRY_INVALID_QUERY_HASH';
   END IF;
 
-  v_memory_item_ids := coalesce(p_memory_item_ids, '{}'::uuid[])[1:50];
+  v_memory_item_ids := (coalesce(p_memory_item_ids, '{}'::uuid[]))[1:50];
   v_metadata := coalesce(p_metadata, '{}'::jsonb);
 
   IF jsonb_typeof(v_metadata) <> 'object'
