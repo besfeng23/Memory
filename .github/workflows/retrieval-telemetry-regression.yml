@@ -25,3 +25,80 @@ jobs:
         run: node --test tests/memory-retrieval-telemetry-adapter.test.mjs
       - name: Existing project regression suite
         run: npm test
+
+  disposable-sql-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout telemetry branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/memory-retrieval-telemetry-v1
+          path: memory
+      - name: Checkout governance PR source
+        uses: actions/checkout@v4
+        with:
+          ref: 34f19bfff36c305cb296590ff72e4d7efef4e0ed
+          path: governance-source
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Add exact PR #143 governance migrations and regression
+        working-directory: memory
+        run: |
+          cp ../governance-source/supabase/migrations/20261221150219_always_on_memory_governance_v1.sql supabase/migrations/
+          cp ../governance-source/supabase/migrations/20261221151247_always_on_memory_governance_batch_scan_v1.sql supabase/migrations/
+          cp ../governance-source/tests/sql/always_on_memory_governance_behavior.sql tests/sql/
+      - name: Start isolated Supabase stack
+        working-directory: memory
+        run: supabase start -x studio,edge-runtime,logflare,vector
+      - name: Apply migrations through gateway principal foundation
+        working-directory: memory
+        run: supabase migration up --local --version 20260918193000
+      - name: Seed one disposable OAuth owner identity
+        working-directory: memory
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.gateway_principals (
+            principal_key, principal_type, user_id, oauth_client_id, display_name, is_active
+          ) VALUES (
+            'ci-memory-regression-owner',
+            'oauth_user_client',
+            '00000000-0000-4000-8000-000000000024',
+            'ci-memory-regression-client',
+            'Disposable CI owner identity',
+            true
+          );
+          SQL
+      - name: Apply remaining portable migrations through 2026-10
+        working-directory: memory
+        run: supabase migration up --local --version 20261019235951
+      - name: Apply Tokyo runtime schema isolation to disposable database only
+        working-directory: memory
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f ops/memory-cutover/tokyo/migrations/20261127000100_tokyo_memory_runtime_isolation.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f ops/memory-cutover/tokyo/migrations/20261209000100_plugin_owner_lifecycle.sql
+      - name: Apply Always-On, governance, and telemetry migrations
+        working-directory: memory
+        run: supabase migration up --local
+      - name: Run retrieval telemetry SQL regression
+        working-directory: memory
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/sql/memory_retrieval_telemetry_v1.sql
+      - name: Run governance SQL regression with explicit disposable-only GUC
+        working-directory: memory
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          test -n "$DB_URL"
+          PGOPTIONS='-c pandora.governance_test_mode=yes' psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/sql/always_on_memory_governance_behavior.sql
+      - name: Stop isolated Supabase stack
+        if: always()
+        working-directory: memory
+        run: supabase stop --no-backup
