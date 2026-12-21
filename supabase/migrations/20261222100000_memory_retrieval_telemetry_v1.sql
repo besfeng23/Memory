@@ -124,7 +124,14 @@ BEGIN
       MESSAGE = 'OPS_MEMORY_RETRIEVAL_TELEMETRY_INVALID_QUERY_HASH';
   END IF;
 
-  v_memory_item_ids := (coalesce(p_memory_item_ids, '{}'::uuid[]))[1:50];
+  -- UNNEST flattens even a multidimensional UUID array before enforcing the 50-item cap.
+  v_memory_item_ids := ARRAY(
+    SELECT item_id
+    FROM unnest(coalesce(p_memory_item_ids, '{}'::uuid[]))
+      WITH ORDINALITY AS items(item_id, ordinal)
+    ORDER BY ordinal
+    LIMIT 50
+  );
   v_metadata := coalesce(p_metadata, '{}'::jsonb);
 
   IF jsonb_typeof(v_metadata) <> 'object'
