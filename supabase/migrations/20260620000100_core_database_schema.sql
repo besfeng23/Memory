@@ -8,7 +8,6 @@
 -- locked down until the next security migration adds explicit policies.
 
 create extension if not exists pgcrypto;
-
 create type public.pandora_namespace as enum ('real_life', 'au');
 create type public.memory_type as enum (
   'observation',
@@ -26,7 +25,6 @@ create type public.memory_strength as enum ('low', 'medium', 'high', 'locked');
 create type public.canon_status as enum ('draft', 'soft_canon', 'hard_canon', 'retconned', 'disputed');
 create type public.evidence_source_type as enum ('screenshot', 'email', 'document', 'user_statement', 'conversation_turn', 'url', 'uploaded_file', 'manual_admin_entry', 'other');
 create type public.risk_severity as enum ('low', 'medium', 'high', 'critical');
-
 create table public.memory_items (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -43,7 +41,6 @@ create table public.memory_items (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.memory_sources (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -56,7 +53,6 @@ create table public.memory_sources (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.memory_patches (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -69,7 +65,6 @@ create table public.memory_patches (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.retrieval_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -81,7 +76,6 @@ create table public.retrieval_logs (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.prompt_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -93,7 +87,6 @@ create table public.prompt_logs (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.audit_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -106,7 +99,6 @@ create table public.audit_logs (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.people (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -119,7 +111,6 @@ create table public.people (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.relationships (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -133,7 +124,6 @@ create table public.relationships (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.relationship_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -146,7 +136,6 @@ create table public.relationship_events (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.business_entities (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -159,7 +148,6 @@ create table public.business_entities (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.business_deals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -175,7 +163,6 @@ create table public.business_deals (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.promises (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -190,7 +177,6 @@ create table public.promises (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.decisions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -202,7 +188,6 @@ create table public.decisions (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.risks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -216,7 +201,6 @@ create table public.risks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.evidence_items (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -229,7 +213,6 @@ create table public.evidence_items (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create table public.au_worlds (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -242,7 +225,6 @@ create table public.au_worlds (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_characters (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -257,7 +239,6 @@ create table public.au_characters (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_relationships (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -273,7 +254,6 @@ create table public.au_relationships (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_scenes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -289,7 +269,6 @@ create table public.au_scenes (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_consequences (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -302,7 +281,6 @@ create table public.au_consequences (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_open_threads (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -315,7 +293,6 @@ create table public.au_open_threads (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_rules (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -327,7 +304,6 @@ create table public.au_rules (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_character_states (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -338,7 +314,6 @@ create table public.au_character_states (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_relationship_states (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -349,7 +324,6 @@ create table public.au_relationship_states (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_retcons (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -364,7 +338,6 @@ create table public.au_retcons (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table public.au_quality_reviews (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -377,7 +350,6 @@ create table public.au_quality_reviews (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 -- Indexes for future namespace/user-isolated access patterns.
 create index memory_items_user_namespace_idx on public.memory_items(user_id, namespace, created_at desc);
 create index memory_sources_user_namespace_idx on public.memory_sources(user_id, namespace, created_at desc);
@@ -405,7 +377,6 @@ create index au_character_states_character_idx on public.au_character_states(use
 create index au_relationship_states_relationship_idx on public.au_relationship_states(user_id, relationship_id);
 create index au_retcons_world_idx on public.au_retcons(user_id, world_id);
 create index au_quality_reviews_scene_idx on public.au_quality_reviews(user_id, scene_id);
-
 -- Lock down user-owned tables until explicit RLS policies are added in the next
 -- security migration. No create policy statements are intentionally included here.
 alter table public.memory_items enable row level security;

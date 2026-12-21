@@ -90,6 +90,5 @@ begin
   );
 end;
 $$;
-
 comment on function public.memory_review_append_decision(uuid, text, jsonb, text) is
 'Authenticated append-only review decision boundary. Uses auth.uid(), verifies item ownership and namespace, appends a decision, updates only review status, never mutates candidate content/namespace, and never persists memory.';

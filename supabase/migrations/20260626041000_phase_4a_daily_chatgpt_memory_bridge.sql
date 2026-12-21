@@ -16,7 +16,6 @@ create table if not exists public.memory_events (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table if not exists public.memory_context_packs (
   id uuid primary key default gen_random_uuid(),
   namespace public.pandora_namespace not null,
@@ -35,34 +34,26 @@ create table if not exists public.memory_context_packs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create index if not exists memory_events_user_namespace_status_created_idx on public.memory_events (user_id, namespace, status, created_at desc);
 create index if not exists memory_context_packs_user_namespace_type_created_idx on public.memory_context_packs (user_id, namespace, pack_type, created_at desc);
-
 alter table public.memory_events enable row level security;
 alter table public.memory_context_packs enable row level security;
-
 create policy "memory_events_authenticated_select_own_namespace"
   on public.memory_events for select to authenticated
   using (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create policy "memory_events_authenticated_insert_own_namespace"
   on public.memory_events for insert to authenticated
   with check (auth.uid() = user_id and auth.uid() = created_by and namespace in ('real_life','au'));
-
 create policy "memory_events_authenticated_update_own_namespace"
   on public.memory_events for update to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create policy "memory_context_packs_authenticated_select_own_namespace"
   on public.memory_context_packs for select to authenticated
   using (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create policy "memory_context_packs_authenticated_insert_own_namespace"
   on public.memory_context_packs for insert to authenticated
   with check (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create policy "memory_context_packs_authenticated_update_own_namespace"
   on public.memory_context_packs for update to authenticated
   using (auth.uid() = user_id)

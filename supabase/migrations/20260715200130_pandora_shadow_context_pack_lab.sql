@@ -1,6 +1,5 @@
 alter table public.pandora_operator_actions drop constraint if exists pandora_operator_actions_action_type_check;
 alter table public.pandora_operator_actions add constraint pandora_operator_actions_action_type_check check (action_type in ('verify_namespace_invariants','verify_pack_supersession','check_retrieval_eval_status','refresh_dashboard_snapshot','prepare_distill_smoke_plan','prepare_shadow_context_pack'));
-
 create table if not exists public.pandora_shadow_context_packs (
   id uuid primary key default gen_random_uuid(), user_id uuid not null, request_id text not null,
   operator_action_id uuid null references public.pandora_operator_actions(id) on delete set null,

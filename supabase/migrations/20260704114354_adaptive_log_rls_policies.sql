@@ -5,10 +5,8 @@
 
 alter table public.memory_retrieval_logs enable row level security;
 alter table public.memory_retrieval_logs force row level security;
-
 alter table public.memory_model_call_logs enable row level security;
 alter table public.memory_model_call_logs force row level security;
-
 do $$
 begin
   create policy "memory_retrieval_logs_select_own"
@@ -18,7 +16,6 @@ begin
     using ((select auth.uid()) = user_id);
 exception when duplicate_object then null;
 end $$;
-
 do $$
 begin
   create policy "memory_retrieval_logs_insert_own"
@@ -28,7 +25,6 @@ begin
     with check ((select auth.uid()) = user_id);
 exception when duplicate_object then null;
 end $$;
-
 do $$
 begin
   create policy "memory_model_call_logs_select_own"
@@ -38,7 +34,6 @@ begin
     using ((select auth.uid()) = user_id);
 exception when duplicate_object then null;
 end $$;
-
 do $$
 begin
   create policy "memory_model_call_logs_insert_own"

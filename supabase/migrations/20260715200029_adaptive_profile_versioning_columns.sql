@@ -9,7 +9,6 @@
 
 alter table public.memory_profiles add column if not exists supersedes_profile_id uuid;
 alter table public.memory_profiles add column if not exists superseded_at timestamptz;
-
 create index if not exists memory_profiles_supersedes_idx
   on public.memory_profiles(supersedes_profile_id)
   where supersedes_profile_id is not null;

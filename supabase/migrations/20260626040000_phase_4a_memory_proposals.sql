@@ -21,24 +21,18 @@ create table if not exists public.memory_proposals (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create index if not exists memory_proposals_user_namespace_status_idx on public.memory_proposals (user_id, namespace, status, created_at desc);
-
 alter table public.memory_proposals enable row level security;
-
 create policy "memory_proposals_authenticated_select_own_namespace"
   on public.memory_proposals for select to authenticated
   using (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create policy "memory_proposals_authenticated_insert_own_namespace"
   on public.memory_proposals for insert to authenticated
   with check (auth.uid() = user_id and auth.uid() = proposed_by and status = 'pending' and reviewed_by is null and persisted_memory_id is null);
-
 create policy "memory_proposals_authenticated_update_own_namespace"
   on public.memory_proposals for update to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id and namespace in ('real_life','au'));
-
 create or replace function public.memory_persist_approved_proposal(p_proposal_id uuid)
 returns jsonb
 language plpgsql

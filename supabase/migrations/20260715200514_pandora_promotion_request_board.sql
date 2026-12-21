@@ -24,12 +24,10 @@ create table if not exists public.pandora_promotion_requests (
   archived_at timestamptz null,
   unique (user_id, preflight_id)
 );
-
 create index if not exists pandora_promotion_requests_user_created_idx on public.pandora_promotion_requests (user_id, created_at desc);
 create index if not exists pandora_promotion_requests_user_namespace_status_idx on public.pandora_promotion_requests (user_id, namespace, status);
 create index if not exists pandora_promotion_requests_user_shadow_idx on public.pandora_promotion_requests (user_id, shadow_pack_id);
 create index if not exists pandora_promotion_requests_user_preflight_idx on public.pandora_promotion_requests (user_id, preflight_id);
-
 create table if not exists public.pandora_promotion_request_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
@@ -41,11 +39,9 @@ create table if not exists public.pandora_promotion_request_events (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create index if not exists pandora_promotion_request_events_user_request_created_idx on public.pandora_promotion_request_events (user_id, promotion_request_id, created_at desc);
 create index if not exists pandora_promotion_request_events_user_shadow_created_idx on public.pandora_promotion_request_events (user_id, shadow_pack_id, created_at desc);
 create index if not exists pandora_promotion_request_events_user_preflight_created_idx on public.pandora_promotion_request_events (user_id, preflight_id, created_at desc);
-
 create or replace function public.set_pandora_promotion_requests_updated_at()
 returns trigger language plpgsql as $$
 begin
@@ -53,19 +49,15 @@ begin
   return new;
 end;
 $$;
-
 drop trigger if exists set_pandora_promotion_requests_updated_at on public.pandora_promotion_requests;
 create trigger set_pandora_promotion_requests_updated_at
 before update on public.pandora_promotion_requests
 for each row execute function public.set_pandora_promotion_requests_updated_at();
-
 alter table public.pandora_promotion_requests enable row level security;
 alter table public.pandora_promotion_request_events enable row level security;
-
 create policy "pandora_promotion_requests_select_own" on public.pandora_promotion_requests for select to authenticated using (user_id = auth.uid());
 create policy "pandora_promotion_requests_insert_own" on public.pandora_promotion_requests for insert to authenticated with check (user_id = auth.uid());
 create policy "pandora_promotion_requests_update_own" on public.pandora_promotion_requests for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
-
 create policy "pandora_promotion_request_events_select_own" on public.pandora_promotion_request_events for select to authenticated using (user_id = auth.uid());
 create policy "pandora_promotion_request_events_insert_own" on public.pandora_promotion_request_events for insert to authenticated with check (user_id = auth.uid());
 create policy "pandora_promotion_request_events_update_own" on public.pandora_promotion_request_events for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());

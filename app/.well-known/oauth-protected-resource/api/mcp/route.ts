@@ -1,13 +1,16 @@
-import { NextResponse } from "next/server";
-import { pandoraMcpPublicOrigin, protectedResourceMetadata } from "@/lib/services/mcp-oauth";
+import { NextRequest } from "next/server";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export async function GET(request: NextRequest) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  if (!supabaseUrl) {
+    return Response.json({ error: "supabase_public_config_missing" }, { status: 503 });
+  }
 
-export function GET(request: Request) {
-  return NextResponse.json(protectedResourceMetadata(pandoraMcpPublicOrigin(request), "/api/mcp"), { headers: { "Access-Control-Allow-Origin": "*" } });
-}
-
-export function OPTIONS() {
-  return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,OPTIONS", "Access-Control-Allow-Headers": "content-type,authorization" } });
+  return Response.json({
+    resource: `${request.nextUrl.origin}/api/mcp`,
+    authorization_servers: [`${supabaseUrl}/auth/v1`],
+    bearer_methods_supported: ["header"],
+  }, {
+    headers: { "cache-control": "no-store" },
+  });
 }

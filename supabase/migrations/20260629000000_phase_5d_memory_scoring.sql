@@ -19,10 +19,8 @@ alter table public.memory_events add column if not exists superseded_by_memory_i
 alter table public.memory_events add column if not exists pruning_reason text;
 alter table public.memory_events add column if not exists scoring_version text;
 alter table public.memory_events add column if not exists scored_at timestamptz;
-
 create index if not exists memory_events_retrieval_weight_idx on public.memory_events(user_id, namespace, retrieval_weight desc);
 create index if not exists memory_events_stale_status_idx on public.memory_events(user_id, namespace, stale_status);
-
 -- Lightweight score display columns on review candidates (for the candidate review UI).
 alter table public.memory_capture_candidates add column if not exists usefulness_score numeric(5,4) check (usefulness_score >= 0 and usefulness_score <= 1);
 alter table public.memory_capture_candidates add column if not exists confidence_score numeric(5,4) check (confidence_score >= 0 and confidence_score <= 1);
@@ -31,7 +29,6 @@ alter table public.memory_capture_candidates add column if not exists retrieval_
 alter table public.memory_capture_candidates add column if not exists stale_status text check (stale_status in ('active','aging','stale','superseded','archived_candidate'));
 alter table public.memory_capture_candidates add column if not exists scoring_version text;
 alter table public.memory_capture_candidates add column if not exists scored_at timestamptz;
-
 -- Review-first pruning candidates. Recommendations only; nothing here deletes memory.
 create table if not exists public.memory_pruning_candidates (
   id uuid primary key default gen_random_uuid(),
@@ -49,7 +46,6 @@ create table if not exists public.memory_pruning_candidates (
   created_at timestamptz not null default now(),
   reviewed_at timestamptz
 );
-
 alter table public.memory_pruning_candidates enable row level security;
 do $$ begin
   create policy "memory_pruning_candidates_user_scoped" on public.memory_pruning_candidates for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

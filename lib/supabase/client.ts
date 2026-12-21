@@ -1,20 +1,18 @@
-"use client";
-
 import { createBrowserClient } from "@supabase/ssr";
-import type { Database } from "@/lib/supabase/database.types";
-import { getSupabasePublicKey } from "@/lib/supabase/public-key";
 
-const browserSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const browserSupabaseKey = getSupabasePublicKey();
+export function publicSupabaseConfig() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return { url, key };
+}
 
 export function hasSupabaseBrowserConfig() {
-  return Boolean(browserSupabaseUrl && browserSupabaseKey);
+  const { url, key } = publicSupabaseConfig();
+  return Boolean(url && key);
 }
 
 export function createSupabaseBrowserClient() {
-  if (!browserSupabaseUrl || !browserSupabaseKey) {
-    throw new Error("Missing public Supabase browser configuration.");
-  }
-
-  return createBrowserClient<Database>(browserSupabaseUrl, browserSupabaseKey);
+  const { url, key } = publicSupabaseConfig();
+  if (!url || !key) throw new Error("supabase_public_config_missing");
+  return createBrowserClient(url, key);
 }

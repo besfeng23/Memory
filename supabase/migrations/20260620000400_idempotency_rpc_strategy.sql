@@ -80,7 +80,6 @@ begin
   return query select v_record_id, false, v_existing_status;
 end;
 $$;
-
 create or replace function public.finish_idempotency_record(
   p_record_id uuid,
   p_namespace public.pandora_namespace,

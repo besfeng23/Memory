@@ -13,7 +13,6 @@ create table if not exists public.operating_projects (
   updated_at timestamptz not null default now(),
   unique (user_id, namespace, project_key)
 );
-
 create table if not exists public.operating_project_tasks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
@@ -27,7 +26,6 @@ create table if not exists public.operating_project_tasks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table if not exists public.operating_project_decisions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
@@ -40,7 +38,6 @@ create table if not exists public.operating_project_decisions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table if not exists public.operating_project_constraints (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
@@ -52,7 +49,6 @@ create table if not exists public.operating_project_constraints (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table if not exists public.operating_project_artifacts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
@@ -66,7 +62,6 @@ create table if not exists public.operating_project_artifacts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create table if not exists public.operating_project_open_loops (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
@@ -78,28 +73,24 @@ create table if not exists public.operating_project_open_loops (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-
 create index if not exists operating_projects_owner_status_idx on public.operating_projects (user_id, namespace, status, priority desc, updated_at desc);
 create index if not exists operating_project_tasks_project_status_idx on public.operating_project_tasks (project_id, status, updated_at desc);
 create index if not exists operating_project_decisions_project_status_idx on public.operating_project_decisions (project_id, status, updated_at desc);
 create index if not exists operating_project_constraints_project_status_idx on public.operating_project_constraints (project_id, status, updated_at desc);
 create index if not exists operating_project_artifacts_project_created_idx on public.operating_project_artifacts (project_id, created_at desc);
 create index if not exists operating_project_open_loops_project_status_idx on public.operating_project_open_loops (project_id, status, updated_at desc);
-
 alter table public.operating_projects enable row level security;
 alter table public.operating_project_tasks enable row level security;
 alter table public.operating_project_decisions enable row level security;
 alter table public.operating_project_constraints enable row level security;
 alter table public.operating_project_artifacts enable row level security;
 alter table public.operating_project_open_loops enable row level security;
-
 create policy operating_projects_owner on public.operating_projects for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy operating_project_tasks_owner on public.operating_project_tasks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy operating_project_decisions_owner on public.operating_project_decisions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy operating_project_constraints_owner on public.operating_project_constraints for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy operating_project_artifacts_owner on public.operating_project_artifacts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy operating_project_open_loops_owner on public.operating_project_open_loops for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
 create trigger set_operating_projects_updated_at before update on public.operating_projects for each row execute function public.set_updated_at();
 create trigger set_operating_project_tasks_updated_at before update on public.operating_project_tasks for each row execute function public.set_updated_at();
 create trigger set_operating_project_decisions_updated_at before update on public.operating_project_decisions for each row execute function public.set_updated_at();

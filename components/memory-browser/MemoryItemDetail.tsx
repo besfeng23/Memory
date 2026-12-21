@@ -1,6 +1,0 @@
-import type { PersistedMemoryBrowserDetailView } from "@/lib/api/persisted-memory-browser-dto";
-import { NotAvailable } from "./ProofStatus";
-
-export function MemoryItemDetail({ detail }: Readonly<{ detail?: PersistedMemoryBrowserDetailView | null }>) {
-  return <section className="section-card"><h2>Selected memory detail</h2>{detail ? <><h3>{detail.title ?? detail.id}</h3><p>{detail.textPreview}</p><p>Full memory text is redacted in this browser view by default.</p><dl><dt>Namespace</dt><dd>{detail.namespace}</dd><dt>Source type</dt><dd><NotAvailable value={detail.sourceType} /></dd><dt>Source references</dt><dd>{detail.provenanceReferences.length ? detail.provenanceReferences.join(", ") : "not available"}</dd><dt>Review item id</dt><dd><NotAvailable value={detail.reviewItemId} /></dd><dt>Decision id</dt><dd><NotAvailable value={detail.decisionId} /></dd><dt>Audit reference</dt><dd><NotAvailable value={detail.auditReference} /></dd><dt>Patch/proof status</dt><dd><NotAvailable value={detail.proofStatus} /></dd><dt>Created</dt><dd><NotAvailable value={detail.createdAt} /></dd><dt>Updated</dt><dd><NotAvailable value={detail.updatedAt} /></dd></dl></> : <p>No memory item is selected or available for the current authenticated namespace and filters.</p>}</section>;
-}

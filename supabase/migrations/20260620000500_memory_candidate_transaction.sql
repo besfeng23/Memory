@@ -173,4 +173,4 @@ begin
 
   return query select v_memory_item_id, v_source_ids, v_record_id, true, 'completed'::text;
 end;
-$$;
+$$

@@ -25,7 +25,6 @@ alter table public.pandora_shadow_pack_preflights enable row level security;
 create policy "shadow pack preflights select own" on public.pandora_shadow_pack_preflights for select to authenticated using (user_id = auth.uid());
 create policy "shadow pack preflights insert own" on public.pandora_shadow_pack_preflights for insert to authenticated with check (user_id = auth.uid());
 create policy "shadow pack preflights update own" on public.pandora_shadow_pack_preflights for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
-
 create table if not exists public.pandora_shadow_pack_preflight_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,

@@ -23,14 +23,11 @@ create table public.idempotency_records (
   updated_at timestamptz not null default now(),
   unique (user_id, namespace, fingerprint)
 );
-
 create index idempotency_records_owner_namespace_idx on public.idempotency_records (user_id, namespace, created_at desc);
 create index idempotency_records_fingerprint_idx on public.idempotency_records (user_id, namespace, fingerprint);
 create index idempotency_records_expires_at_idx on public.idempotency_records (expires_at) where expires_at is not null;
-
 alter table public.idempotency_records enable row level security;
 alter table public.idempotency_records force row level security;
-
 create policy idempotency_records_select_own on public.idempotency_records for select to authenticated using (auth.uid() = user_id);
 create policy idempotency_records_insert_own on public.idempotency_records for
 insert to authenticated with check (auth.uid() = user_id);

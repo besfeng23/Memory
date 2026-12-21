@@ -1,0 +1,5 @@
+Original repository: pandora-rvw-314296438-20260820/pandoras-box-memory
+Original commit: 79ed78888fa9818dd1caa54a294d8f5d6998c0e1
+Original tree: 424c2f366aa5f10eb99ae7ce6ace5de12d39a4f4
+Full git history and workflow files: release asset pandora-memory-79ed78888fa9818dd1caa54a294d8f5d6998c0e1.bundle
+Snapshot omits only .github/workflows/ for GitHub App token restrictions.

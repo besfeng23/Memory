@@ -27,7 +27,6 @@ create table if not exists public.memory_review_queue_items (
   constraint memory_review_queue_items_append_only_check check (append_only is true),
   constraint memory_review_queue_items_operation_check check (proposed_operation = 'append')
 );
-
 create table if not exists public.memory_review_queue_decisions (
   id uuid primary key default gen_random_uuid(),
   review_item_id uuid not null references public.memory_review_queue_items(id),
@@ -40,7 +39,6 @@ create table if not exists public.memory_review_queue_decisions (
   decision_metadata jsonb not null,
   created_at timestamptz not null default now()
 );
-
 create index if not exists memory_review_queue_items_user_id_idx on public.memory_review_queue_items(user_id);
 create index if not exists memory_review_queue_items_namespace_idx on public.memory_review_queue_items(namespace);
 create index if not exists memory_review_queue_items_status_idx on public.memory_review_queue_items(status);
@@ -49,10 +47,8 @@ create index if not exists memory_review_queue_decisions_user_id_idx on public.m
 create index if not exists memory_review_queue_decisions_namespace_idx on public.memory_review_queue_decisions(namespace);
 create index if not exists memory_review_queue_decisions_review_item_id_idx on public.memory_review_queue_decisions(review_item_id);
 create index if not exists memory_review_queue_decisions_created_at_idx on public.memory_review_queue_decisions(created_at);
-
 alter table public.memory_review_queue_items enable row level security;
 alter table public.memory_review_queue_decisions enable row level security;
-
 create policy "memory_review_queue_items_select_own" on public.memory_review_queue_items for select to authenticated using (user_id = auth.uid());
 create policy "memory_review_queue_items_insert_own" on public.memory_review_queue_items for insert to authenticated with check (user_id = auth.uid());
 create policy "memory_review_queue_decisions_select_own" on public.memory_review_queue_decisions for select to authenticated using (user_id = auth.uid());
@@ -62,7 +58,6 @@ create policy "memory_review_queue_decisions_insert_own_item" on public.memory_r
     where item.id = review_item_id and item.user_id = auth.uid() and item.namespace = memory_review_queue_decisions.namespace
   )
 );
-
 comment on table public.memory_review_queue_items is 'RLS-owned memory review candidates. Candidate content and namespace must not be silently mutated; archive only, no delete policy.';
 comment on column public.memory_review_queue_items.namespace is 'Explicit real_life/au namespace boundary. AU/story data is not real-life evidence; real-life data enters AU only if fictionalized and reviewed.';
 comment on column public.memory_review_queue_items.normalized_text is 'Immutable candidate content snapshot; create a new review item rather than mutating content.';
