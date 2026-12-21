@@ -12,7 +12,6 @@ DECLARE
   v_row_id uuid;
   v_ids uuid[];
   v_saved_count integer;
-  v_ungranted_project uuid;
   v_table_oid oid := 'pandora_memory_native.memory_retrieval_telemetry'::regclass;
   v_function_oid oid := 'pandora_memory_native.memory_retrieval_telemetry_append_v1(uuid,text,uuid,text,text,text,uuid[],jsonb)'::regprocedure;
 BEGIN
@@ -109,29 +108,27 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  SELECT p.id INTO v_ungranted_project
-  FROM pandora_memory_native.pandora_projects p
-  WHERE p.memory_namespace = 'real_life'
-    AND p.lifecycle_status = 'active'
-    AND NOT EXISTS (
-      SELECT 1 FROM pandora_memory_native.pandora_project_grants g
-      WHERE g.principal_key = v_principal_key
-        AND g.project_id = p.id
-        AND g.environment = v_environment
-        AND g.is_active AND g.can_read AND g.revoked_at IS NULL
-    )
-  LIMIT 1;
-  IF v_ungranted_project IS NULL THEN
-    RAISE EXCEPTION 'Missing ungranted active project fixture for authorization test';
-  END IF;
+  UPDATE pandora_memory_native.pandora_project_grants
+    SET can_read = false
+    WHERE principal_key = v_principal_key
+      AND project_id = v_project_id
+      AND environment = v_environment
+      AND is_active AND revoked_at IS NULL;
   BEGIN
     PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
-      v_user_id, 'real_life', v_ungranted_project, v_principal_key, v_environment,
+      v_user_id, 'real_life', v_project_id, v_principal_key, v_environment,
       repeat('a', 64), '{}'::uuid[], '{}'::jsonb
     );
-    RAISE EXCEPTION 'Expected missing project grant rejection';
+    RAISE EXCEPTION 'Expected missing read grant rejection';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  UPDATE pandora_memory_native.pandora_project_grants
+    SET can_read = true
+    WHERE principal_key = v_principal_key
+      AND project_id = v_project_id
+      AND environment = v_environment
+      AND is_active AND revoked_at IS NULL;
+
 
   BEGIN
     PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
