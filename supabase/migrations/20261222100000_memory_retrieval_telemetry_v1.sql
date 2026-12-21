@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS pandora_memory_native.memory_retrieval_telemetry (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE pandora_memory_native.memory_retrieval_telemetry OWNER TO postgres;
+
 CREATE INDEX IF NOT EXISTS memory_retrieval_telemetry_user_created_idx
   ON pandora_memory_native.memory_retrieval_telemetry (user_id, created_at DESC);
 
@@ -37,7 +39,9 @@ BEGIN
     ERRCODE = '55000',
     MESSAGE = 'OPS_MEMORY_RETRIEVAL_TELEMETRY_APPEND_ONLY';
 END;
-$$;
+$;
+
+ALTER FUNCTION pandora_memory_native.memory_retrieval_telemetry_reject_mutation_v1() OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION
   pandora_memory_native.memory_retrieval_telemetry_reject_mutation_v1()
@@ -141,7 +145,11 @@ BEGIN
 
   RETURN v_id;
 END;
-$$;
+$;
+
+ALTER FUNCTION pandora_memory_native.memory_retrieval_telemetry_append_v1(
+  uuid, text, uuid, text, text, text, uuid[], jsonb
+) OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION pandora_memory_native.memory_retrieval_telemetry_append_v1(
   uuid, text, uuid, text, text, text, uuid[], jsonb
