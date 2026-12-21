@@ -76,13 +76,60 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  -- Namespace mismatch and nonexistent project are rejected.
+  -- Inactive principal and mismatched environment are rejected.
+  UPDATE pandora_memory_native.pandora_service_principals
+    SET is_active = false WHERE principal_key = v_principal_key;
+  BEGIN
+    PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
+      v_user_id, 'real_life', v_project_id, v_principal_key, v_environment,
+      repeat('a', 64), '{}'::uuid[], '{}'::jsonb
+    );
+    RAISE EXCEPTION 'Expected inactive principal rejection';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE pandora_memory_native.pandora_service_principals
+    SET is_active = true WHERE principal_key = v_principal_key;
+
+  BEGIN
+    PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
+      v_user_id, 'real_life', v_project_id, v_principal_key, v_environment || '-mismatch',
+      repeat('a', 64), '{}'::uuid[], '{}'::jsonb
+    );
+    RAISE EXCEPTION 'Expected environment mismatch rejection';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Namespace mismatch, missing grant, and nonexistent project are rejected.
   BEGIN
     PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
       v_user_id, 'au', v_project_id, v_principal_key, v_environment,
       repeat('a', 64), '{}'::uuid[], '{}'::jsonb
     );
     RAISE EXCEPTION 'Expected disallowed namespace rejection';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  SELECT p.id INTO v_ungranted_project
+  FROM pandora_memory_native.pandora_projects p
+  WHERE p.memory_namespace = 'real_life'
+    AND p.lifecycle_status = 'active'
+    AND NOT EXISTS (
+      SELECT 1 FROM pandora_memory_native.pandora_project_grants g
+      WHERE g.principal_key = v_principal_key
+        AND g.project_id = p.id
+        AND g.environment = v_environment
+        AND g.is_active AND g.can_read AND g.revoked_at IS NULL
+    )
+  LIMIT 1;
+  IF v_ungranted_project IS NULL THEN
+    RAISE EXCEPTION 'Missing ungranted active project fixture for authorization test';
+  END IF;
+  BEGIN
+    PERFORM pandora_memory_native.memory_retrieval_telemetry_append_v1(
+      v_user_id, 'real_life', v_ungranted_project, v_principal_key, v_environment,
+      repeat('a', 64), '{}'::uuid[], '{}'::jsonb
+    );
+    RAISE EXCEPTION 'Expected missing project grant rejection';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
@@ -131,6 +178,18 @@ BEGIN
   -- Runtime can execute the narrow RPC but has no direct table privileges.
   IF NOT has_function_privilege('pandora_memory_runtime', v_function_oid, 'EXECUTE') THEN
     RAISE EXCEPTION 'Runtime role lacks append RPC EXECUTE';
+  END IF;
+  IF has_function_privilege('anon', v_function_oid, 'EXECUTE')
+     OR has_function_privilege('authenticated', v_function_oid, 'EXECUTE')
+     OR has_function_privilege('service_role', v_function_oid, 'EXECUTE') THEN
+    RAISE EXCEPTION 'Append RPC is executable by an unintended role';
+  END IF;
+  IF NOT (
+    SELECT p.prosecdef
+       AND p.proconfig @> ARRAY['search_path=pg_catalog, pandora_memory_native']::text[]
+    FROM pg_proc p WHERE p.oid = v_function_oid
+  ) THEN
+    RAISE EXCEPTION 'Append RPC must be SECURITY DEFINER with pinned search_path';
   END IF;
   IF has_table_privilege('pandora_memory_runtime', v_table_oid, 'INSERT')
      OR has_table_privilege('pandora_memory_runtime', v_table_oid, 'UPDATE')
