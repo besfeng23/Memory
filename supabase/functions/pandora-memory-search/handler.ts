@@ -67,6 +67,34 @@ function resolveBuiltinEmbedQuery(): EmbedQueryFn | null {
   };
 }
 
+const clipChars = (value: string, max: number): string => {
+  const chars = [...value];
+  return chars.length <= max ? value : chars.slice(0, max).join("");
+};
+
+const toIsoTimestamp = (value: unknown): string | undefined => {
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString() : undefined;
+  }
+  if (
+    typeof value === "string" &&
+    value.length <= 80 &&
+    Number.isFinite(Date.parse(value))
+  ) {
+    return value;
+  }
+  return undefined;
+};
+
+const toUnitNumber = (value: unknown): number | undefined => {
+  const n = typeof value === "number"
+    ? value
+    : typeof value === "string" && value.trim()
+    ? Number(value)
+    : Number.NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : undefined;
+};
+
 export const ALLOWED_SEARCH_KEYS = new Set([
   "action",
   "namespace",
@@ -763,23 +791,40 @@ export const searchMemory = async (
             }
             semanticMatchesFound += 1;
             if (taskContext !== null) {
+              const rawTitle = typeof row.title === "string" && row.title.trim()
+                ? row.title.trim()
+                : "Memory";
+              const rawSummary =
+                typeof row.source_summary === "string" && row.source_summary.trim()
+                  ? row.source_summary.trim()
+                  : typeof row.body === "string" && row.body.trim()
+                  ? row.body.trim()
+                  : rawTitle;
+              const memoryType =
+                typeof row.memory_type === "string" && row.memory_type.trim()
+                  ? row.memory_type.trim().slice(0, 80)
+                  : undefined;
+              const confidence = toUnitNumber(row.confidence);
+              const observedAt = toIsoTimestamp(row.created_at);
+              const effectiveAt = toIsoTimestamp(row.updated_at);
+              const similarity = typeof row.similarity === "number"
+                ? row.similarity
+                : typeof row.similarity === "string" && row.similarity.trim()
+                ? Number(row.similarity)
+                : Number.NaN;
               items.push({
                 id: row.id,
                 recordType: rowRecordType,
-                title: row.title,
+                title: clipChars(rawTitle, 180),
                 canonStatus: row.canon_status,
-                memoryType: row.memory_type,
-                summary: typeof row.source_summary === "string" && row.source_summary
-                  ? row.source_summary
-                  : typeof row.body === "string"
-                  ? row.body
-                  : row.title,
-                confidence: row.confidence,
-                observedAt: row.created_at,
-                effectiveAt: row.updated_at,
+                summary: clipChars(rawSummary, 560),
+                ...(memoryType ? { memoryType } : {}),
+                ...(confidence !== undefined ? { confidence } : {}),
+                ...(observedAt ? { observedAt } : {}),
+                ...(effectiveAt ? { effectiveAt } : {}),
                 authorizationEffect: "none",
-                ...(typeof row.similarity === "number"
-                  ? { semanticSimilarity: row.similarity }
+                ...(Number.isFinite(similarity)
+                  ? { semanticSimilarity: similarity }
                   : {}),
               });
             } else {
@@ -805,17 +850,20 @@ export const searchMemory = async (
     advisoryMemory = items.filter((item) => item.recordType !== "policy");
   }
   const semanticMatches = includeSemanticAlias
-    ? items.map((item: JsonRecord) => ({
-      id: item.id,
-      source: "memory_item",
-      source_ref: item.source_summary ?? item.authorityRef ?? null,
-      summary: typeof item.summary === "string"
-        ? item.summary
-        : `${String(item.title ?? "Memory")}: ${String(item.body ?? "")}`,
-      confidence: item.confidence,
-      created_at: item.created_at ?? item.observedAt ?? null,
-      updated_at: item.updated_at ?? item.effectiveAt ?? null,
-    }))
+    ? items.map((item: JsonRecord) => {
+      const confidence = toUnitNumber(item.confidence);
+      return {
+        id: item.id,
+        source: "memory_item",
+        source_ref: item.source_summary ?? item.authorityRef ?? null,
+        summary: typeof item.summary === "string"
+          ? item.summary
+          : `${String(item.title ?? "Memory")}: ${String(item.body ?? "")}`,
+        ...(confidence !== undefined ? { confidence } : {}),
+        created_at: toIsoTimestamp(item.created_at ?? item.observedAt) ?? null,
+        updated_at: toIsoTimestamp(item.updated_at ?? item.effectiveAt) ?? null,
+      };
+    })
     : [];
   const canonicalRecords = items.map((item: JsonRecord) => {
     const typed = typeof item.recordType === "string";
@@ -827,20 +875,20 @@ export const searchMemory = async (
       body: typed ? item.summary : item.body,
       canon_status: canonStatus,
       approved: APPROVED_CANON_STATUSES.has(String(canonStatus)),
-      memory_type: typed ? item.memoryType : item.memory_type,
-      strength: typed ? null : item.strength,
-      confidence: item.confidence,
+      memory_type: typed ? (item.memoryType ?? null) : (item.memory_type ?? null),
+      strength: typed ? null : (item.strength ?? null),
+      confidence: toUnitNumber(item.confidence) ?? null,
       source_summary: typed ? item.summary : item.source_summary,
       provenance: typed
         ? { semanticSource: item.provenanceSemanticSource ?? null }
         : isRecord(item.metadata)
         ? item.metadata
         : null,
-      created_at: typed ? item.observedAt : item.created_at,
-      updated_at: typed ? item.effectiveAt : item.updated_at,
+      created_at: toIsoTimestamp(typed ? item.observedAt : item.created_at) ?? null,
+      updated_at: toIsoTimestamp(typed ? item.effectiveAt : item.updated_at) ?? null,
       record_type: typed ? item.recordType : item.record_type,
-      authority_kind: typed ? item.authorityKind : null,
-      authority_ref: typed ? item.authorityRef : null,
+      authority_kind: typed ? (item.authorityKind ?? null) : null,
+      authority_ref: typed ? (item.authorityRef ?? null) : null,
       authorization_effect: typed ? item.authorizationEffect : "none",
     };
   });
