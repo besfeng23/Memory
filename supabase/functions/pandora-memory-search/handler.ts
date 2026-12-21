@@ -15,9 +15,57 @@ const PRINCIPAL_KEY = "pandora-mcpmaster-production";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_QUERY_LENGTH = 4_000;
 const MAX_ITEMS = 50;
+const EMBEDDING_DIMENSIONS = 384;
+const SEMANTIC_MATCH_THRESHOLD = 0.45;
 const DEFAULT_CANON_STATUSES = ["hard_canon", "soft_canon"];
 const RETRIEVABLE_CANON_STATUSES = new Set(["hard_canon", "soft_canon"]);
 const APPROVED_CANON_STATUSES = new Set(["hard_canon", "soft_canon"]);
+
+export type EmbedQueryFn = (text: string) => Promise<number[] | null>;
+
+type BuiltinAiSession = {
+  run: (
+    input: string,
+    opts: { mean_pool: boolean; normalize: boolean },
+  ) => Promise<unknown>;
+};
+let cachedBuiltinEmbeddingSession: BuiltinAiSession | null = null;
+
+function resolveBuiltinEmbedQuery(): EmbedQueryFn | null {
+  const supabaseGlobal = (
+    globalThis as unknown as {
+      Supabase?: {
+        ai?: {
+          Session?: new (model: string) => BuiltinAiSession;
+        };
+      };
+    }
+  ).Supabase;
+  const SessionCtor = supabaseGlobal?.ai?.Session;
+  if (typeof SessionCtor !== "function") return null;
+  return async (text: string): Promise<number[] | null> => {
+    if (!cachedBuiltinEmbeddingSession) {
+      cachedBuiltinEmbeddingSession = new SessionCtor("gte-small");
+    }
+    const output = await cachedBuiltinEmbeddingSession.run(text, {
+      mean_pool: true,
+      normalize: true,
+    });
+    const vector = Array.isArray(output)
+      ? output
+      : ArrayBuffer.isView(output)
+      ? Array.from(output as Float32Array)
+      : null;
+    if (
+      !vector ||
+      vector.length !== EMBEDDING_DIMENSIONS ||
+      vector.some((n) => typeof n !== "number" || !Number.isFinite(n))
+    ) {
+      return null;
+    }
+    return vector as number[];
+  };
+}
 
 export const ALLOWED_SEARCH_KEYS = new Set([
   "action",
@@ -284,6 +332,7 @@ export const searchMemory = async (
   body: JsonRecord,
   principal: Principal,
   supabase: AdminClient,
+  options?: { embedQuery?: EmbedQueryFn },
 ): Promise<Response> => {
   if (Object.keys(body).some((key) => !ALLOWED_SEARCH_KEYS.has(key))) {
     return respond({ ok: false, error: "unexpected_field" }, 400);
@@ -663,6 +712,87 @@ export const searchMemory = async (
     }
   }
 
+  let semanticEmbeddingUsed = false;
+  let semanticMatchesFound = 0;
+  const embedQueryFn = options?.embedQuery ?? resolveBuiltinEmbedQuery();
+  if (
+    includeSemanticAlias &&
+    typeof supabase.rpc === "function" &&
+    typeof embedQueryFn === "function"
+  ) {
+    try {
+      const embeddingInput = [query, currentTask ?? ""]
+        .filter((part) => part.trim().length > 0)
+        .join("\n")
+        .slice(0, 2_000);
+      const vector = embeddingInput ? await embedQueryFn(embeddingInput) : null;
+      if (
+        Array.isArray(vector) &&
+        vector.length === EMBEDDING_DIMENSIONS &&
+        vector.every((n) => typeof n === "number" && Number.isFinite(n))
+      ) {
+        const { data: semanticRows, error: semanticError } = await supabase.rpc(
+          "memory_semantic_search_v1",
+          {
+            p_user_id: principal.memory_user_id,
+            p_namespace: namespace,
+            p_project_id: canonicalProjectId,
+            p_principal_key: PRINCIPAL_KEY,
+            p_environment: principal.environment,
+            p_query_embedding: `[${vector.join(",")}]`,
+            p_canon_statuses: canonStatuses,
+            p_match_threshold: SEMANTIC_MATCH_THRESHOLD,
+            p_limit: maxItems,
+          },
+        );
+        if (!semanticError && Array.isArray(semanticRows)) {
+          semanticEmbeddingUsed = true;
+          const allowedTypedSet = new Set(allowedTypedClasses);
+          for (const row of semanticRows) {
+            if (!isRecord(row) || typeof row.id !== "string") continue;
+            const rowRecordType = typeof row.record_type === "string"
+              ? row.record_type
+              : null;
+            // Similarity never determines authority or injects policy records.
+            if (rowRecordType === "policy") continue;
+            if (
+              taskContext !== null &&
+              (!rowRecordType || !allowedTypedSet.has(rowRecordType))
+            ) {
+              continue;
+            }
+            semanticMatchesFound += 1;
+            if (taskContext !== null) {
+              items.push({
+                id: row.id,
+                recordType: rowRecordType,
+                title: row.title,
+                canonStatus: row.canon_status,
+                memoryType: row.memory_type,
+                summary: typeof row.source_summary === "string" && row.source_summary
+                  ? row.source_summary
+                  : typeof row.body === "string"
+                  ? row.body
+                  : row.title,
+                confidence: row.confidence,
+                observedAt: row.created_at,
+                effectiveAt: row.updated_at,
+                authorizationEffect: "none",
+                ...(typeof row.similarity === "number"
+                  ? { semanticSimilarity: row.similarity }
+                  : {}),
+              });
+            } else {
+              items.push(row);
+            }
+          }
+        }
+      }
+    } catch {
+      // Fail open to English-stemmed + trigram lexical retrieval when AI embeddings are unavailable.
+    }
+  }
+
   const uniqueItems = new Map<unknown, JsonRecord>();
   for (const item of items) {
     const key = typeof item.id === "string" ? item.id : item;
@@ -808,6 +938,8 @@ export const searchMemory = async (
             returned_daily_context_pack: false,
             search_terms: terms.length,
             retrieval_query_plan: queryPlan.descriptor,
+            embedding_search_used: semanticEmbeddingUsed,
+            semantic_matches_found: semanticMatchesFound,
             canon_statuses: canonStatuses,
             unscoped_components_omitted: true,
             retrieval_does_not_grant_authority: true,
@@ -893,15 +1025,23 @@ export const searchMemory = async (
     retrieval_query_plan: queryPlan.descriptor,
     retrieval_diagnostics: {
       schema_version: "memory.retrieval-diagnostics.v1",
-      algorithm: retrievalMode === "m5_task_aware_bounded"
-        ? "task_aware_lexical"
-        : "scoped_lexical_recency",
-      embedding_search_used: false,
-      semantic_matches_kind: "legacy_alias_of_returned_records",
+      algorithm: semanticEmbeddingUsed
+        ? (retrievalMode === "m5_task_aware_bounded"
+          ? "task_aware_hybrid_semantic"
+          : "scoped_hybrid_semantic")
+        : (retrievalMode === "m5_task_aware_bounded"
+          ? "task_aware_lexical"
+          : "scoped_lexical_recency"),
+      embedding_search_used: semanticEmbeddingUsed,
+      semantic_matches_kind: semanticEmbeddingUsed
+        ? "hybrid_lexical_and_gte_small_embeddings"
+        : "legacy_alias_of_returned_records",
       options: {
         include_semantic: {
           enabled: includeSemanticAlias,
-          applies_to: "semantic_matches_alias_only",
+          applies_to: semanticEmbeddingUsed
+            ? "hybrid_semantic_and_alias"
+            : "semantic_matches_alias_only",
         },
         include_open_loops: {
           enabled: includeOpenLoops,
@@ -941,9 +1081,11 @@ export const searchMemory = async (
 export function createSearchEndpoint({
   authorize,
   client,
+  embedQuery,
 }: {
   authorize: AuthorizeFn;
   client: AdminClient;
+  embedQuery?: EmbedQueryFn;
 }) {
   if (
     typeof authorize !== "function" ||
@@ -997,7 +1139,9 @@ export function createSearchEndpoint({
       }
 
       if (body.action === "search") {
-        return await searchMemory(body, authorization.principal, client);
+        return await searchMemory(body, authorization.principal, client, {
+          embedQuery,
+        });
       }
       if (body.action === "read_candidate") {
         return await inspectCandidate(body, authorization.principal, client);

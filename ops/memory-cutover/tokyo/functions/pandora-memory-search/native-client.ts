@@ -1,4 +1,3 @@
-
 import postgres from "npm:postgres@3.4.7";
 import { readProposedCandidatesWith, type ProposedReadInput } from "./proposed-candidate-read.ts";
 import { readCandidateReceiptWith, type CandidateReceiptInput } from "./candidate-receipt.ts";
@@ -44,6 +43,7 @@ function rpc(name:string,a:any){return run(async(tx:any)=>{
  if(name==="memory_context_pack_v2"){const r=await tx`select pandora_memory_native.memory_context_pack_v2(${a.p_project_id}::uuid,${a.p_principal_key},${a.p_namespace},${a.p_as_of}::timestamptz,${a.p_max_bytes}::int) as value`;return r[0].value;}
  if(name==="memory_task_context_v1"){const r=await tx`select pandora_memory_native.memory_task_context_v1(${a.p_user_id}::uuid,${a.p_namespace},${a.p_project_id}::uuid,${a.p_principal_key},${a.p_environment},${a.p_intent},${a.p_action_mode},${a.p_consequential}::boolean,${tx.array(a.p_terms)}::text[],${tx.array(a.p_required_capabilities)}::text[],${tx.array(a.p_canon_statuses)}::text[],${a.p_max_bytes}::int,${a.p_as_of}::timestamptz) as value`;return r[0].value;}
  if(name==="memory_pandora_search_scoped_v1"){return await tx`select * from pandora_memory_native.memory_pandora_search_scoped_v1(${a.p_user_id}::uuid,${a.p_namespace},${a.p_project_id}::uuid,${a.p_principal_key},${a.p_environment},${tx.array(a.p_terms)}::text[],${tx.array(a.p_canon_statuses)}::text[],${a.p_limit}::int)`;}
+ if(name==="memory_semantic_search_v1"){return await tx`select * from pandora_memory_native.memory_semantic_search_v1(${a.p_user_id}::uuid,${a.p_namespace},${a.p_project_id}::uuid,${a.p_principal_key},${a.p_environment},${a.p_query_embedding}::extensions.vector(384),${tx.array(a.p_canon_statuses)}::text[],${a.p_match_threshold}::double precision,${a.p_limit}::int)`;}
  throw new Error("MEMORY_RPC_DENIED");
  });}
 const readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));

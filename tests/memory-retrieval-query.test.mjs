@@ -10,6 +10,8 @@ const projectId = "7c686cbd-d968-49d5-86cc-918f5e777bd2";
 const projectKey = "mcpmaster-pandoras-box";
 const userId = "0a436417-517f-461f-819f-08f66899cdda";
 const recordId = "33e5b2de-048b-4814-b601-7d7daac7a649";
+const semanticRecordId = "44e5b2de-048b-4814-b601-7d7daac7a650";
+const semanticPolicyId = "55e5b2de-048b-4814-b601-7d7daac7a651";
 const principal = {
   issuer: "https://oidc.vercel.com/fixture",
   audience: "https://vercel.com/fixture",
@@ -24,7 +26,7 @@ const principal = {
   is_active: true,
 };
 
-function fakeClient({ typed = true, denyGrant = false } = {}) {
+function fakeClient({ typed = true, denyGrant = false, semanticRows = null } = {}) {
   const calls = [];
   const logs = [];
   const types = typed ? ["fact", "failure_lesson"] : ["architecture", "decision"];
@@ -83,6 +85,9 @@ function fakeClient({ typed = true, denyGrant = false } = {}) {
       assert.equal(args.p_project_id, projectId);
       assert.equal(args.p_principal_key, "pandora-mcpmaster-production");
       assert.equal(args.p_environment, "production");
+      if (name === "memory_semantic_search_v1") {
+        return { data: semanticRows ?? [], error: null };
+      }
       if (name === "memory_pandora_search_scoped_v1") {
         assert.equal(typed, false, "typed grants must use the typed RPC");
         return { data: [], error: null };
@@ -261,6 +266,62 @@ for (const [label, search, compile] of [
     assert.deepEqual(result.canonical_records, []);
     assert.deepEqual(result.proposed_records, []);
     assert.equal(result.task_context, null);
+  });
+
+  test(`${label}: built-in 384-dim semantic search merges allowed advisory records without injecting policies`, async () => {
+    const client = fakeClient({
+      semanticRows: [
+        {
+          id: semanticRecordId,
+          title: "Semantic match fixture",
+          body: "Matched by meaning without exact lexical overlap.",
+          source_summary: "Semantic match summary",
+          record_type: "fact",
+          canon_status: "hard_canon",
+          memory_type: "business_fact",
+          confidence: 0.92,
+          created_at: "2026-12-21T00:00:00Z",
+          updated_at: "2026-12-21T00:00:00Z",
+          similarity: 0.81,
+        },
+        {
+          id: semanticPolicyId,
+          title: "Policy must never enter via semantic search",
+          body: "Should be skipped.",
+          record_type: "policy",
+          canon_status: "hard_canon",
+          memory_type: "policy",
+          confidence: 0.99,
+          created_at: "2026-12-21T00:00:00Z",
+          updated_at: "2026-12-21T00:00:00Z",
+          similarity: 0.95,
+        },
+      ],
+    });
+    const fakeVector = Array.from({ length: 384 }, () => 0.05);
+    const response = await search(request({ query: "meaning based recall" }), principal, client, {
+      embedQuery: async () => fakeVector,
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.retrieval_diagnostics.embedding_search_used, true);
+    assert.equal(result.retrieval_diagnostics.algorithm, "task_aware_hybrid_semantic");
+    assert.equal(result.retrieval_diagnostics.semantic_matches_kind, "hybrid_lexical_and_gte_small_embeddings");
+    assert.deepEqual(result.approved_memory_item_ids, [recordId, semanticRecordId]);
+    assert.equal(result.policy_memory.length, 0);
+    assert.equal(client.calls.some(({ name }) => name === "memory_semantic_search_v1"), true);
+  });
+
+  test(`${label}: built-in embedding failure degrades cleanly to lexical retrieval`, async () => {
+    const client = fakeClient();
+    const response = await search(request({ query: "deployment" }), principal, client, {
+      embedQuery: async () => { throw new Error("ai_session_unavailable"); },
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.retrieval_diagnostics.embedding_search_used, false);
+    assert.equal(result.retrieval_diagnostics.algorithm, "task_aware_lexical");
+    assert.deepEqual(result.approved_memory_item_ids, [recordId]);
   });
 
   test(`${label}: scope and grant denial still prevent every retrieval RPC`, async () => {
