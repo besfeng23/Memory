@@ -39,7 +39,7 @@ BEGIN
     ERRCODE = '55000',
     MESSAGE = 'OPS_MEMORY_RETRIEVAL_TELEMETRY_APPEND_ONLY';
 END;
-$;
+$$;
 
 ALTER FUNCTION pandora_memory_native.memory_retrieval_telemetry_reject_mutation_v1() OWNER TO postgres;
 
@@ -152,7 +152,7 @@ BEGIN
 
   RETURN v_id;
 END;
-$;
+$$;
 
 ALTER FUNCTION pandora_memory_native.memory_retrieval_telemetry_append_v1(
   uuid, text, uuid, text, text, text, uuid[], jsonb
