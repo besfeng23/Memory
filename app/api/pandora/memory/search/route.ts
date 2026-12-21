@@ -7,6 +7,10 @@ import {
 import { proxyPandoraMemoryRequest } from "@/lib/services/pandora-memory-bridge-client";
 
 export const dynamic = "force-dynamic";
+// The Supabase search function can take 8–10s on cold paths. The proxy owns
+// a 15s transport deadline, so Vercel must not terminate this route at its
+// shorter default before it can forward the bounded response.
+export const maxDuration = 20;
 
 const MAX_BODY_BYTES = 64 * 1024;
 
