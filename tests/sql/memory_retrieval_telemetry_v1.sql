@@ -44,7 +44,7 @@ BEGIN
   END IF;
 
   -- Valid append and server-side 50-ID cap.
-  SELECT array_agg(gen_random_uuid()) INTO v_ids FROM generate_series(1, 55);
+  v_ids := array_fill(gen_random_uuid(), ARRAY[10, 10]);
   v_row_id := pandora_memory_native.memory_retrieval_telemetry_append_v1(
     v_user_id, 'real_life', v_project_id, v_principal_key, v_environment,
     repeat('a', 64), v_ids, jsonb_build_object('test', true)
