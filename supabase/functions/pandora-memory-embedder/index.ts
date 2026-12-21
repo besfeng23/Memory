@@ -114,7 +114,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const rawBatch = typeof body.batch_size === "number" ? body.batch_size : claimed[0].batch_size;
-  const batchSize = Math.min(Math.max(Number(rawBatch) || 2, 1), 2);
+  const batchSize = Math.min(Math.max(Number(rawBatch) || 1, 1), 1);
 
   try {
     const rows = await sql`
