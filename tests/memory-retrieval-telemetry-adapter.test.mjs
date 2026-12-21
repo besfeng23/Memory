@@ -25,7 +25,7 @@ test("native search adapter exposes only the narrow append RPC for retrieval tel
 test("native search adapter keeps retrieval writes separate from the generic RPC allowlist", async () => {
   const source = await readFile(clientPath, "utf8");
   const rpcStart = source.indexOf("function rpc(name:string,a:any)");
-  const rpcEnd = source.indexOf("const readProposedCandidates", rpcStart);
+  const rpcEnd = source.indexOf("async function appendRetrievalLog", rpcStart);
   const rpcSource = source.slice(rpcStart, rpcEnd);
   assert.doesNotMatch(rpcSource, /memory_retrieval_telemetry_append_v1/);
   assert.match(source, /export const client=\{[^}]*appendRetrievalLog/s);
